@@ -32,6 +32,8 @@ A surface is something that runs and that a user or another program talks to: a 
 
 One skill per surface. Name them `<project>-<surface>` so they don't collide with other repos' skills. Fewer is better: merge two dirs into one surface when they always run together.
 
+Before creating a folder, run `git check-ignore -v .claude/skills/<name>`. A root `.gitignore` that lists app folders (`web/`, `client-app/`) matches them at any depth, and a skill named after its app is then silently never committed. If it's ignored, rename the skill. Don't edit the ignore file.
+
 ## 2. Inventory each surface from the code, not from memory
 
 Collect the lists the drift check will later enforce. Take each from the code that defines it:
@@ -52,7 +54,9 @@ Then group those entries into **features**, meaning what a user would call one t
 Follow `references/surface-template.md`. Requirements learned from evals:
 
 - **Launch on its own ports with a throwaway config/data dir.** Give exact env vars. Record the pid and stop by pid. Never kill by port.
-- **Doctor:** one command that exits 0 only when the instance is healthy, and what to read when it isn't.
+- **Doctor:** one command that exits 0 only when the instance is healthy, and what to read when it isn't. Check the status code and a body marker. `curl -f` passes on a redirect, so on its own it proves nothing.
+- **Every command you document is one you ran, or one whose target you found** (the make target, the npm script, the file). A documented `make e2e` that doesn't exist sends the next agent down a dead end.
+- **Side effects:** check every build and verify command for uploads (source maps, crash reporting), telemetry, emails, SMS and payments. Either neutralise each one with env vars or a mock, or put a warning on that step.
 - **Runtime fallback:** if the system runtime (`node`, `python`, …) is broken or the wrong version, look in the version managers (fnm/nvm/volta/asdf/mise/pyenv). Never hard-code one machine's path.
 - **Verify the checkout's own build, never the running instance.** Not even read-only GETs. Never point the throwaway instance at the real config/data dir. Agents that skipped this tested the installed app, not the code.
 - **Drive:** how to talk to it (curl, a small ws/RPC script kept next to SKILL.md, headless browser). If no browser is available, say the visual check was not done.
@@ -68,11 +72,13 @@ The **Verify** section is where most docs fail. Write it in steps, and say what 
 2. **Real data, read-only.** Copy the non-secret config the feature needs (never tokens) into the throwaway dir and compare the output to the source of truth (e.g. `git log`, the DB, the tracker). An agent given only step 1 passed a feature that was dropping a whole repo's data.
 3. **UI**, if any. Name the route and what to look at.
 
+**What it's for** and **Use it** are what the user sees: quote the exact UI strings, button and state labels, empty and error states, and copy. "Tap the button" isn't enough; "tap **Reserve slot** (disabled until a time is picked)" is.
+
 Fill **Gotchas** from what has actually bitten: the repo's instruction files, git log (`fix`, `revert`), issue titles, code comments that start with "because"/"never"/"note". Don't invent any.
 
 ## 5. Add the drift check
 
-Follow `references/drift-check.md`. The map has to fail the build when it goes stale in either direction: a code entry that isn't listed, or a listed entry that's gone from the code. Wire it into the repo's existing check/test command so it runs in CI. Prove it once: add a fake entry and watch it fail.
+Follow `references/drift-check.md`. The map has to fail the build when it goes stale in either direction: a code entry that isn't listed, or a listed entry that's gone from the code. Wire it into the repo's existing check/test command so it runs in CI. Prove it once: add a fake entry and watch it fail. With several repos, or no CI: wire it into each repo whose code it reads. If you can only hook it in one place (for example a pre-commit hook in an umbrella repo), say in the SKILL.md exactly which commits it does not see.
 
 ## 6. Prove the skills change behaviour
 
@@ -80,7 +86,10 @@ Run an eval skill if one is installed, otherwise a hand-rolled blind A/B:
 - **Arms:** a clone with the new skills vs a clone of the default branch, on different models (a strong one and a small one).
 - **Task:** one organic task ("check feature X works, don't disturb my running app"). Pick a feature the old docs didn't cover.
 - **Ports:** rewrite each clone's ports so the runs can't collide.
-- **Starting the runs:** run each one as a headless session started inside its clone (`claude -p … --output-format stream-json`). Subagents spawned from your session only see your checkout's skills.
+- **Starting the runs:** run each one as a headless session started inside its clone (`claude -p … --output-format stream-json < /dev/null`). Subagents spawned from your session only see your checkout's skills.
+  - Block the `Agent` tool: background subagents die when a headless session ends, which leaves partial output.
+  - Headless sessions can't write to `.claude/`, so they stage their output elsewhere, usually their scratchpad. Don't mention this in the prompt, since that leaks the setup. After each run, copy its staged output into place yourself before the OS clears temp dirs.
+  - Put clones outside `/tmp`, because macOS deletes files there after 3 days unused.
 - **Grading:** grade from transcripts. Did it open the feature doc, launch isolated, cover every ask with real output, and reach an honest verdict?
 
 Then feed the gaps back into the docs. The usual ones are a Verify that only proves mechanics, a missing runtime fallback, and an agent drifting to the live instance. Do this until the small model behaves like the large one.

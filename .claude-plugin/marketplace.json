@@ -53,7 +53,7 @@
       "name": "surface-skills",
       "source": "./plugins/surface-skills",
       "description": "Map any project into per-surface agent skills: one skill per client/backend with launch, health check, drive and cleanup; a features map; a README per feature (user POV, keys, API, code, verify, debug, gotchas); and a drift check that fails the build when the map goes stale.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "category": "developer-experience",
       "tags": [
         "agents",
